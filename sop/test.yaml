@@ -1,0 +1,54 @@
+title: "测试SOP流程"
+description: |
+  这是一个用于测试YAML解析和数据处理功能的SOP流程。
+  包含主要步骤和分支步骤的完整示例。
+
+steps:
+  - id: step_1
+    title: "第一步：初始化"
+    description: "系统初始化和基础设置"
+    options:
+      - text: "开始初始化"
+        result: "初始化完成"
+        next_step: step_2
+
+  - id: step_2
+    title: "第二步：数据处理"
+    description: "处理输入的数据和参数"
+    options:
+      - text: "数据正常"
+        result: "数据处理成功"
+        next_step: step_3
+      - text: "数据异常"
+        result: "发现数据问题"
+        next_step: step_error
+
+  - id: step_3
+    title: "第三步：结果验证"
+    description: "验证处理结果的正确性"
+    options:
+      - text: "验证通过"
+        result: "结果验证成功"
+        next_step: end
+      - text: "需要重新处理"
+        result: "返回重新处理"
+        next_step: step_2
+
+  - id: step_error
+    title: "错误处理"
+    description: "处理遇到的异常情况"
+    options:
+      - text: "修复错误"
+        result: "错误已修复"
+        next_step: step_2
+      - text: "无法修复"
+        result: "标记为失败"
+        next_step: end
+
+conclusion: |
+  测试流程已完成！
+  您已成功体验了完整的SOP执行流程。
+
+blessing: |
+  感谢您参与测试！
+  系统运行正常，期待您的正式使用。🎉

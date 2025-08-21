@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SOP-Simple - 标准化作业程序系统</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React 18 -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- js-yaml -->
+    <script src="https://unpkg.com/js-yaml@4.1.0/dist/js-yaml.min.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        /* 打印样式 */
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            
+            .print-only {
+                display: block !important;
+            }
+            
+            body {
+                background: white !important;
+                color: black !important;
+                font-size: 12pt;
+            }
+            
+            .print-container {
+                max-width: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            
+            /* 打印时优化页面布局 */
+            .bg-white {
+                background: white !important;
+                box-shadow: none !important;
+                border: 1px solid #ddd !important;
+            }
+            
+            .bg-blue-50, .bg-green-50, .bg-yellow-50 {
+                background: #f9f9f9 !important;
+                border: 1px solid #ddd !important;
+            }
+            
+            .rounded-lg {
+                border-radius: 0 !important;
+            }
+            
+            .shadow-md {
+                box-shadow: none !important;
+            }
+            
+            /* 打印时优化文本显示 */
+            .text-gray-800, .text-gray-700, .text-gray-600 {
+                color: black !important;
+            }
+            
+            .text-gray-500, .text-gray-400 {
+                color: #666 !important;
+            }
+            
+            /* 分页控制 */
+            .page-break {
+                page-break-before: always;
+            }
+            
+            .avoid-break {
+                page-break-inside: avoid;
+            }
+            
+            /* 打印时优化按钮和交互元素 */
+            button {
+                display: none !important;
+            }
+            
+            /* 打印时优化备注显示 */
+            .border-l-4 {
+                border-left: 4px solid #f59e0b !important;
+            }
+        }
+        
+        @media screen {
+            .print-only {
+                display: none !important;
+            }
+        }
+        
+        /* 自定义样式 */
+        .step-card {
+            transition: all 0.3s ease;
+        }
+        
+        .step-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        }
+        
+        .option-button {
+            transition: all 0.2s ease;
+        }
+        
+        .option-button:hover {
+            transform: scale(1.02);
+        }
+        
+        .timeline-item {
+            position: relative;
+            padding-left: 2rem;
+        }
+        
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: 0.5rem;
+            top: 0;
+            bottom: -1rem;
+            width: 2px;
+            background: #e5e7eb;
+        }
+        
+        .timeline-item:last-child::before {
+            bottom: 0;
+        }
+        
+        .timeline-dot {
+            position: absolute;
+            left: 0;
+            top: 0.5rem;
+            width: 1rem;
+            height: 1rem;
+            background: #3b82f6;
+            border-radius: 50%;
+            border: 2px solid white;
+            box-shadow: 0 0 0 4px #dbeafe;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div id="root" class="min-h-screen"></div>
+
+    <!-- 主应用代码 -->
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // URL路由管理
+        const useRouter = () => {
+            const [currentPage, setCurrentPage] = useState('sopList');
+            const [selectedSopId, setSelectedSopId] = useState(null);
+            const [viewMode, setViewMode] = useState('list'); // list, main, navigation, result
+
+            useEffect(() => {
+                const handleHashChange = () => {
+                    const hash = window.location.hash.slice(1);
+                    if (hash) {
+                        const [page, sopId, mode] = hash.split('/');
+                        setCurrentPage(page || 'sopList');
+                        setSelectedSopId(sopId || null);
+                        setViewMode(mode || 'main');
+                    } else {
+                        setCurrentPage('sopList');
+                        setSelectedSopId(null);
+                        setViewMode('list');
+                    }
+                };
+
+                handleHashChange();
+                window.addEventListener('hashchange', handleHashChange);
+                return () => window.removeEventListener('hashchange', handleHashChange);
+            }, []);
+
+            const navigate = (page, sopId = null, mode = null) => {
+                const hash = [page, sopId, mode].filter(Boolean).join('/');
+                window.location.hash = hash;
+            };
+
+            return { currentPage, selectedSopId, viewMode, navigate };
+        };
+
+        // 应用主组件
+        function App() {
+            const { currentPage, selectedSopId, viewMode, navigate } = useRouter();
+            const [sopList, setSopList] = useState([]);
+            const [selectedSop, setSelectedSop] = useState(null);
+            const [sopData, setSopData] = useState(null);
+            const [userPath, setUserPath] = useState([]);
+            const [currentStepId, setCurrentStepId] = useState('step_1');
+            const [loading, setLoading] = useState(false);
+            const [error, setError] = useState(null);
+            const [executionNote, setExecutionNote] = useState('');
+
+            // 加载SOP列表
+            useEffect(() => {
+                const loadSopList = async () => {
+                    try {
+                        const response = await fetch('sop/soplist.yaml');
+                        if (!response.ok) {
+                            // 如果soplist.yaml不存在，使用默认配置
+                            setSopList([
+                                {
+                                    id: 'complaints',
+                                    title: '客户投诉处理',
+                                    description: '规范客服人员处理客户投诉的流程',
+                                    file: 'complaints.yaml'
+                                },
+                                {
+                                    id: 'orientation',
+                                    title: '新员工入职引导',
+                                    description: '确保新员工获得一致的入职体验',
+                                    file: 'OrientationforNew.yaml'
+                                }
+                            ]);
+                            return;
+                        }
+                        const yamlText = await response.text();
+                        const data = jsyaml.load(yamlText);
+                        setSopList(data.sops || []);
+                    } catch (err) {
+                        // 使用默认配置
+                        setSopList([
+                            {
+                                id: 'complaints',
+                                title: '客户投诉处理',
+                                description: '规范客服人员处理客户投诉的流程',
+                                file: 'complaints.yaml'
+                            },
+                            {
+                                id: 'orientation',
+                                title: '新员工入职引导',
+                                description: '确保新员工获得一致的入职体验',
+                                file: 'OrientationforNew.yaml'
+                            }
+                        ]);
+                    }
+                };
+
+                loadSopList();
+            }, []);
+
+            // 根据URL参数自动选择SOP
+            useEffect(() => {
+                if (selectedSopId && sopList.length > 0) {
+                    const sop = sopList.find(s => s.id === selectedSopId);
+                    if (sop) {
+                        setSelectedSop(sop);
+                        loadSopData(sop.file);
+                    }
+                }
+            }, [selectedSopId, sopList]);
+
+            const handleSopSelect = (sop) => {
+                setSelectedSop(sop);
+                navigate('sop', sop.id, 'main');
+                loadSopData(sop.file);
+            };
+
+            const handleStartSop = () => {
+                navigate('sop', selectedSop.id, 'navigation');
+            };
+
+            const handleOptionSelect = (optionIndex) => {
+                const currentStep = sopData.steps.find(step => step.id === currentStepId);
+                const selectedOption = currentStep.options[optionIndex];
+                
+                // 记录用户选择
+                const newPath = [...userPath, {
+                    stepId: currentStepId,
+                    stepTitle: currentStep.title,
+                    selectedText: selectedOption.text,
+                    result: selectedOption.result,
+                    timestamp: new Date().toLocaleString('zh-CN')
+                }];
+                
+                setUserPath(newPath);
+                
+                // 跳转到下一步
+                if (selectedOption.next_step === 'end') {
+                    navigate('sop', selectedSop.id, 'result');
+                } else {
+                    setCurrentStepId(selectedOption.next_step);
+                }
+            };
+
+            const handleReset = () => {
+                setSelectedSop(null);
+                setSopData(null);
+                setUserPath([]);
+                setCurrentStepId('step_1');
+                setError(null);
+                setExecutionNote('');
+                navigate('sopList');
+            };
+
+            // SOP数据处理模块
+            const SopDataManager = () => {
+                // YAML文件加载器
+                const loadYamlFile = async (filePath) => {
+                    try {
+                        const response = await fetch(filePath);
+                        if (!response.ok) {
+                            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                        }
+                        return await response.text();
+                    } catch (error) {
+                        console.error('文件加载失败:', error);
+                        throw error;
+                    }
+                };
+
+                // YAML解析器
+                const parseYaml = (yamlText) => {
+                    try {
+                        const data = jsyaml.load(yamlText);
+                        if (!data || typeof data !== 'object') {
+                            throw new Error('YAML格式无效或内容为空');
+                        }
+                        return data;
+                    } catch (error) {
+                        console.error('YAML解析失败:', error);
+                        throw error;
+                    }
+                };
+
+                // 主要步骤提取算法
+                const extractMainSteps = (steps) => {
+                    if (!Array.isArray(steps)) {
+                        return [];
+                    }
+
+                    // 识别标准：数字序号的步骤（step_1, step_2...）
+                    const mainSteps = steps.filter(step => 
+                        step.id && /^step_\d+$/.test(step.id) && 
+                        !isBranchStep(step)  // 排除明显的分支步骤
+                    );
+                    
+                    // 按步骤号排序
+                    return mainSteps.sort((a, b) => {
+                        const numA = parseInt(a.id.replace('step_', ''));
+                        const numB = parseInt(b.id.replace('step_', ''));
+                        return numA - numB;
+                    });
+                };
+
+                // 判断是否为分支步骤
+                const isBranchStep = (step) => {
+                    if (!step || !step.id) return false;
+                    // 分支步骤通常有特殊命名模式
+                    return /_support$|_tour$|_setup$|_technical$|_service$|_invalid$|_escalate$|_archive$|_follow_up$/.test(step.id);
+                };
+
+                // 建立步骤ID映射关系
+                const createStepMap = (steps) => {
+                    if (!Array.isArray(steps)) {
+                        return new Map();
+                    }
+
+                    const stepMap = new Map();
+                    steps.forEach(step => {
+                        if (step.id) {
+                            stepMap.set(step.id, step);
+                        }
+                    });
+                    return stepMap;
+                };
+
+                // 数据验证
+                const validateSopData = (data) => {
+                    const errors = [];
+                    
+                    if (!data.title) {
+                        errors.push('缺少SOP标题');
+                    }
+                    
+                    if (!data.description) {
+                        errors.push('缺少SOP描述');
+                    }
+                    
+                    if (!Array.isArray(data.steps) || data.steps.length === 0) {
+                        errors.push('缺少步骤列表或步骤为空');
+                    } else {
+                        data.steps.forEach((step, index) => {
+                            if (!step.id) {
+                                errors.push(`步骤${index + 1}缺少ID`);
+                            }
+                            if (!step.title) {
+                                errors.push(`步骤${index + 1}缺少标题`);
+                            }
+                            if (!Array.isArray(step.options) || step.options.length === 0) {
+                                errors.push(`步骤${index + 1}缺少选项`);
+                            } else {
+                                step.options.forEach((option, optionIndex) => {
+                                    if (!option.text) {
+                                        errors.push(`步骤${index + 1}选项${optionIndex + 1}缺少文本`);
+                                    }
+                                    if (!option.next_step) {
+                                        errors.push(`步骤${index + 1}选项${optionIndex + 1}缺少下一步`);
+                                    }
+                                });
+                            }
+                        });
+                    }
+                    
+                    return errors;
+                };
+
+                // 完整的数据处理流程
+                const processSopData = async (filePath) => {
+                    try {
+                        // 1. 加载YAML文件
+                        const yamlText = await loadYamlFile(filePath);
+                        
+                        // 2. 解析YAML
+                        const rawData = parseYaml(yamlText);
+                        
+                        // 3. 验证数据
+                        const validationErrors = validateSopData(rawData);
+                        if (validationErrors.length > 0) {
+                            throw new Error(`数据验证失败: ${validationErrors.join(', ')}`);
+                        }
+                        
+                        // 4. 提取主要步骤
+                        const mainSteps = extractMainSteps(rawData.steps);
+                        
+                        // 5. 建立步骤映射
+                        const stepMap = createStepMap(rawData.steps);
+                        
+                        // 6. 返回处理后的数据
+                        return {
+                            ...rawData,
+                            mainSteps,
+                            stepMap,
+                            allSteps: rawData.steps,
+                            totalSteps: rawData.steps.length
+                        };
+                        
+                    } catch (error) {
+                        console.error('SOP数据处理失败:', error);
+                        throw error;
+                    }
+                };
+
+                return {
+                    loadYamlFile,
+                    parseYaml,
+                    extractMainSteps,
+                    createStepMap,
+                    validateSopData,
+                    processSopData
+                };
+            };
+
+            // 创建数据管理器实例
+            const sopDataManager = SopDataManager();
+
+            // 加载SOP数据的主要函数
+            const loadSopData = async (sopFile) => {
+                setLoading(true);
+                setError(null);
+                try {
+                    const processedData = await sopDataManager.processSopData(`sop/${sopFile}`);
+                    setSopData(processedData);
+                    return processedData;
+                } catch (err) {
+                    const errorMessage = `加载SOP文件失败: ${err.message}`;
+                    setError(errorMessage);
+                    console.error(errorMessage);
+                    return null;
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            // SOP卡片组件
+            const SopCard = ({ sop, onSelect }) => {
+                const getCategoryColor = (category) => {
+                    const colors = {
+                        '客服': 'bg-purple-100 text-purple-800',
+                        '人力资源': 'bg-green-100 text-green-800',
+                        '技术': 'bg-blue-100 text-blue-800',
+                        '运营': 'bg-yellow-100 text-yellow-800',
+                        '管理': 'bg-red-100 text-red-800',
+                        '开发': 'bg-indigo-100 text-indigo-800'
+                    };
+                    return colors[category] || 'bg-gray-100 text-gray-800';
+                };
+
+                const getDifficultyColor = (difficulty) => {
+                    const colors = {
+                        '初级': 'bg-green-100 text-green-800',
+                        '中级': 'bg-yellow-100 text-yellow-800',
+                        '高级': 'bg-red-100 text-red-800'
+                    };
+                    return colors[difficulty] || 'bg-gray-100 text-gray-800';
+                };
+
+                return (
+                    <div className="step-card bg-white rounded-lg shadow-md p-6 border border-gray-200 hover:shadow-lg">
+                        <div className="flex justify-between items-start mb-4">
+                            <h2 className="text-xl font-semibold text-gray-800 flex-1 pr-2">{sop.title}</h2>
+                            <div className="flex flex-wrap gap-1 ml-2">
+                                {sop.category && (
+                                    <span className={`px-2 py-1 text-xs rounded-full ${getCategoryColor(sop.category)}`}>
+                                        {sop.category}
+                                    </span>
+                                )}
+                                {sop.difficulty && (
+                                    <span className={`px-2 py-1 text-xs rounded-full ${getDifficultyColor(sop.difficulty)}`}>
+                                        {sop.difficulty}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                        
+                        <p className="text-gray-600 mb-4 text-sm leading-relaxed">{sop.description}</p>
+                        
+                        {/* 标签 */}
+                        {sop.tags && sop.tags.length > 0 && (
+                            <div className="mb-3">
+                                <div className="flex flex-wrap gap-1">
+                                    {sop.tags.map((tag, index) => (
+                                        <span key={index} className="px-2 py-1 text-xs bg-gray-100 text-gray-600 rounded">
+                                            #{tag}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        
+                        {/* 额外信息 */}
+                        <div className="flex items-center justify-between text-sm text-gray-500 mb-4">
+                            {sop.estimated_time && (
+                                <div className="flex items-center">
+                                    <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    {sop.estimated_time}
+                                </div>
+                            )}
+                            {sop.version && (
+                                <div className="flex items-center">
+                                    <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                                    </svg>
+                                    v{sop.version}
+                                </div>
+                            )}
+                        </div>
+                        
+                        {sop.author && (
+                            <div className="text-xs text-gray-400 mb-4">
+                                作者: {sop.author}
+                            </div>
+                        )}
+                        
+                        <div className="flex items-center justify-between">
+                            <div className="text-xs text-gray-400">
+                                ID: {sop.id}
+                            </div>
+                            <button
+                                onClick={() => onSelect(sop)}
+                                className="bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 option-button text-sm font-medium"
+                            >
+                                开始执行
+                            </button>
+                        </div>
+                    </div>
+                );
+            };
+
+            // SOP列表组件
+            const SopList = () => {
+                if (sopList.length === 0) {
+                    return (
+                        <div className="flex items-center justify-center min-h-screen">
+                            <div className="text-center">
+                                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4"></div>
+                                <p className="text-gray-600">加载SOP列表...</p>
+                            </div>
+                        </div>
+                    );
+                }
+
+                // 按类别分组
+                const groupedSops = sopList.reduce((acc, sop) => {
+                    const category = sop.category || '其他';
+                    if (!acc[category]) {
+                        acc[category] = [];
+                    }
+                    acc[category].push(sop);
+                    return acc;
+                }, {});
+
+                return (
+                    <div className="container mx-auto px-4 py-8 max-w-6xl">
+                        <div className="text-center mb-8">
+                            <h1 className="text-4xl font-bold text-gray-800 mb-2">SOP系统</h1>
+                            <p className="text-gray-600 text-lg">选择一个标准化作业程序开始</p>
+                            <div className="mt-4 text-sm text-gray-500">
+                                共 {sopList.length} 个SOP流程可用
+                            </div>
+                        </div>
+                        
+                        {/* 搜索和筛选栏 */}
+                        <div className="bg-white rounded-lg shadow-sm p-4 mb-6">
+                            <div className="flex flex-col md:flex-row gap-4 items-center">
+                                <div className="flex-1">
+                                    <div className="relative">
+                                        <input
+                                            type="text"
+                                            placeholder="搜索SOP..."
+                                            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        />
+                                        <svg className="absolute left-3 top-2.5 w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                        </svg>
+                                    </div>
+                                </div>
+                                <div className="flex gap-2">
+                                    <button className="px-4 py-2 text-sm bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200">
+                                        全部
+                                    </button>
+                                    <button className="px-4 py-2 text-sm bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200">
+                                        客服
+                                    </button>
+                                    <button className="px-4 py-2 text-sm bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200">
+                                        人力资源
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        {/* SOP网格 */}
+                        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            {sopList.map((sop) => (
+                                <SopCard 
+                                    key={sop.id} 
+                                    sop={sop} 
+                                    onSelect={handleSopSelect}
+                                />
+                            ))}
+                        </div>
+                        
+                        {/* 分组显示（可选） */}
+                        {Object.keys(groupedSops).length > 1 && (
+                            <div className="mt-12">
+                                <h2 className="text-2xl font-bold text-gray-800 mb-6">按类别浏览</h2>
+                                {Object.entries(groupedSops).map(([category, sops]) => (
+                                    <div key={category} className="mb-8">
+                                        <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                                            <span className="w-2 h-2 bg-blue-500 rounded-full mr-2"></span>
+                                            {category} ({sops.length})
+                                        </h3>
+                                        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                            {sops.map((sop) => (
+                                                <SopCard 
+                                                    key={sop.id} 
+                                                    sop={sop} 
+                                                    onSelect={handleSopSelect}
+                                                />
+                                            ))}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                );
+            };
+
+            // SOP主要步骤展示组件
+            const SopMainView = () => {
+                // 使用全局的sopData和loading状态
+                
+                if (loading) {
+                    return (
+                        <div className="flex items-center justify-center min-h-screen">
+                            <div className="text-center">
+                                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4"></div>
+                                <p className="text-gray-600">加载SOP数据...</p>
+                                <div className="mt-2 text-sm text-gray-500">正在解析YAML文件</div>
+                            </div>
+                        </div>
+                    );
+                }
+
+                if (error) {
+                    return (
+                        <div className="flex items-center justify-center min-h-screen">
+                            <div className="text-center bg-red-50 p-6 rounded-lg max-w-md">
+                                <div className="text-red-500 mb-4">
+                                    <svg className="w-12 h-12 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                </div>
+                                <h2 className="text-xl font-semibold text-red-800 mb-2">加载失败</h2>
+                                <p className="text-red-600 mb-4 text-sm">{error}</p>
+                                <div className="space-y-2">
+                                    <button
+                                        onClick={handleReset}
+                                        className="w-full bg-red-500 text-white py-2 px-4 rounded-md hover:bg-red-600"
+                                    >
+                                        返回首页
+                                    </button>
+                                    <button
+                                        onClick={() => window.location.reload()}
+                                        className="w-full bg-gray-500 text-white py-2 px-4 rounded-md hover:bg-gray-600"
+                                    >
+                                        重新加载
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    );
+                }
+
+                if (!sopData) {
+                    return (
+                        <div className="flex items-center justify-center min-h-screen">
+                            <div className="text-center">
+                                <p className="text-gray-600">数据加载中...</p>
+                            </div>
+                        </div>
+                    );
+                }
+
+                // 使用预处理的主要步骤
+                const mainSteps = sopData.mainSteps || [];
+                
+                // 计算统计信息
+                const totalMainSteps = mainSteps.length;
+                const totalBranchSteps = sopData.totalSteps - totalMainSteps;
+
+                return (
+                    <div className="container mx-auto px-4 py-8 max-w-4xl">
+                        {/* SOP头部信息 */}
+                        <div className="bg-white rounded-lg shadow-md p-6 mb-6">
+                            <div className="flex items-start justify-between mb-4">
+                                <div className="flex-1">
+                                    <h1 className="text-2xl font-bold text-gray-800 mb-2">{sopData.title}</h1>
+                                    <p className="text-gray-600 leading-relaxed">{sopData.description}</p>
+                                </div>
+                                <button
+                                    onClick={handleReset}
+                                    className="ml-4 p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                                    title="返回列表"
+                                >
+                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                                    </svg>
+                                </button>
+                            </div>
+                            
+                            {/* 统计信息 */}
+                            <div className="flex flex-wrap gap-4 text-sm text-gray-500 mb-6">
+                                <div className="flex items-center">
+                                    <svg className="w-4 h-4 mr-1 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                                    </svg>
+                                    主要步骤: {totalMainSteps}
+                                </div>
+                                <div className="flex items-center">
+                                    <svg className="w-4 h-4 mr-1 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                                    </svg>
+                                    分支步骤: {totalBranchSteps}
+                                </div>
+                                <div className="flex items-center">
+                                    <svg className="w-4 h-4 mr-1 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                                    </svg>
+                                    总步骤: {sopData.totalSteps}
+                                </div>
+                            </div>
+                            
+                            {/* 主要步骤列表 */}
+                            <div className="mb-6">
+                                <h2 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
+                                    <svg className="w-5 h-5 mr-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                                    </svg>
+                                    主要步骤概览
+                                </h2>
+                                
+                                {mainSteps.length === 0 ? (
+                                    <div className="text-center py-8 text-gray-500">
+                                        <svg className="w-12 h-12 mx-auto mb-2 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                        <p>未找到主要步骤</p>
+                                        <p className="text-sm">可能需要检查步骤ID格式</p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {mainSteps.map((step, index) => (
+                                            <div key={step.id} className="flex items-start p-4 bg-gray-50 rounded-lg border border-gray-200 hover:border-blue-300 transition-colors">
+                                                <div className="w-8 h-8 bg-blue-500 text-white rounded-full flex items-center justify-center mr-3 text-sm font-medium flex-shrink-0">
+                                                    {index + 1}
+                                                </div>
+                                                <div className="flex-1 min-w-0">
+                                                    <h3 className="font-medium text-gray-800 mb-1">{step.title}</h3>
+                                                    <p className="text-sm text-gray-600 leading-relaxed">
+                                                        {step.description && step.description.length > 80 
+                                                            ? `${step.description.substring(0, 80)}...` 
+                                                            : step.description || '无描述'
+                                                        }
+                                                    </p>
+                                                    <div className="flex items-center mt-2 text-xs text-gray-500">
+                                                        <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                                                        </svg>
+                                                        ID: {step.id}
+                                                        {step.options && (
+                                                            <span className="ml-3">
+                                                                选项: {step.options.length} 个
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                            
+                            {/* 操作按钮 */}
+                            <div className="flex justify-between items-center pt-4 border-t border-gray-200">
+                                <button
+                                    onClick={handleReset}
+                                    className="flex items-center px-4 py-2 text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors"
+                                >
+                                    <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                                    </svg>
+                                    返回列表
+                                </button>
+                                <button
+                                    onClick={handleStartSop}
+                                    disabled={mainSteps.length === 0}
+                                    className={`flex items-center px-6 py-2 rounded-lg font-medium transition-colors ${
+                                        mainSteps.length === 0
+                                            ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                            : 'bg-blue-500 text-white hover:bg-blue-600'
+                                    }`}
+                                >
+                                    <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    开始执行
+                                </button>
+                            </div>
+                        </div>
+                        
+                        {/* 提示信息 */}
+                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                            <div className="flex items-start">
+                                <svg className="w-5 h-5 text-blue-500 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <div>
+                                    <h4 className="font-medium text-blue-800 mb-1">准备开始</h4>
+                                    <p className="text-sm text-blue-700">
+                                        点击"开始执行"按钮进入交互式步骤导航。系统将根据您的选择自动跳转到相应的步骤。
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            // 步骤导航器组件
+            const StepNavigator = () => {
+                // 使用步骤映射获取当前步骤
+                const currentStep = sopData?.stepMap?.get(currentStepId);
+                
+                if (!currentStep) {
+                    return (
+                        <div className="flex items-center justify-center min-h-screen">
+                            <div className="text-center bg-red-50 p-6 rounded-lg max-w-md">
+                                <div className="text-red-500 mb-4">
+                                    <svg className="w-12 h-12 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                                    </svg>
+                                </div>
+                                <h2 className="text-xl font-semibold text-red-800 mb-2">步骤不存在</h2>
+                                <p className="text-red-600 mb-4 text-sm">
+                                    找不到ID为 "{currentStepId}" 的步骤
+                                </p>
+                                <div className="space-y-2">
+                                    <button
+                                        onClick={handleReset}
+                                        className="w-full bg-red-500 text-white py-2 px-4 rounded-md hover:bg-red-600"
+                                    >
+                                        返回首页
+                                    </button>
+                                    <button
+                                        onClick={() => setCurrentStepId('step_1')}
+                                        className="w-full bg-gray-500 text-white py-2 px-4 rounded-md hover:bg-gray-600"
+                                    >
+                                        从第一步开始
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    );
+                }
+
+                // 计算进度
+                const progress = ((userPath.length + 1) / sopData.totalSteps) * 100;
+                
+                return (
+                    <div className="container mx-auto px-4 py-8 max-w-4xl">
+                        <div className="bg-white rounded-lg shadow-md p-6">
+                            {/* 头部信息 */}
+                            <div className="mb-6">
+                                <div className="flex justify-between items-center mb-4">
+                                    <div className="flex items-center">
+                                        <button
+                                            onClick={() => {
+                                                if (userPath.length > 0) {
+                                                    // 返回上一步
+                                                    const lastStep = userPath[userPath.length - 1];
+                                                    setCurrentStepId(lastStep.stepId);
+                                                    setUserPath(userPath.slice(0, -1));
+                                                } else {
+                                                    navigate('sop', selectedSop.id, 'main');
+                                                }
+                                            }}
+                                            className="mr-3 p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                                            title={userPath.length > 0 ? "返回上一步" : "返回SOP主页"}
+                                        >
+                                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                                            </svg>
+                                        </button>
+                                        <div>
+                                            <h1 className="text-2xl font-bold text-gray-800">{sopData.title}</h1>
+                                            <div className="text-sm text-gray-500 mt-1">
+                                                步骤 {userPath.length + 1} / {sopData.totalSteps}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="text-right">
+                                        <div className="text-lg font-semibold text-blue-600">
+                                            {Math.round(progress)}%
+                                        </div>
+                                        <div className="text-xs text-gray-500">完成进度</div>
+                                    </div>
+                                </div>
+                                
+                                {/* 进度条 */}
+                                <div className="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+                                    <div 
+                                        className="bg-gradient-to-r from-blue-500 to-blue-600 h-3 rounded-full transition-all duration-500 ease-out"
+                                        style={{ width: `${progress}%` }}
+                                    ></div>
+                                </div>
+                            </div>
+                            
+                            {/* 当前步骤内容 */}
+                            <div className="mb-6">
+                                <div className="flex items-center mb-4">
+                                    <div className="w-10 h-10 bg-blue-500 text-white rounded-full flex items-center justify-center mr-3 font-bold">
+                                        {userPath.length + 1}
+                                    </div>
+                                    <h2 className="text-xl font-semibold text-gray-800">{currentStep.title}</h2>
+                                </div>
+                                
+                                <div className="bg-gray-50 p-4 rounded-lg mb-6">
+                                    <p className="text-gray-700 leading-relaxed whitespace-pre-line">
+                                        {currentStep.description}
+                                    </p>
+                                </div>
+                                
+                                {/* 选项列表 */}
+                                <div className="space-y-3">
+                                    {currentStep.options.map((option, index) => {
+                                        // 预览下一步信息
+                                        const nextStep = sopData.stepMap.get(option.next_step);
+                                        const isEndStep = option.next_step === 'end';
+                                        
+                                        return (
+                                            <button
+                                                key={index}
+                                                onClick={() => handleOptionSelect(index)}
+                                                className="w-full text-left p-4 bg-white border-2 border-gray-200 rounded-lg hover:border-blue-300 hover:bg-blue-50 option-button transition-all duration-200 group"
+                                            >
+                                                <div className="flex items-start justify-between">
+                                                    <div className="flex-1">
+                                                        <div className="font-medium text-gray-800 group-hover:text-blue-800 mb-1">
+                                                            {option.text}
+                                                        </div>
+                                                        <div className="text-sm text-gray-600 group-hover:text-blue-600">
+                                                            {option.result}
+                                                        </div>
+                                                    </div>
+                                                    <div className="ml-4 flex items-center text-sm text-gray-400 group-hover:text-blue-500">
+                                                        {isEndStep ? (
+                                                            <span className="flex items-center">
+                                                                <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                                </svg>
+                                                                结束
+                                                            </span>
+                                                        ) : nextStep ? (
+                                                            <span className="flex items-center">
+                                                                <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                                                                </svg>
+                                                                {nextStep.title}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="flex items-center">
+                                                                <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                                </svg>
+                                                                未知步骤
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                            
+                            {/* 底部提示 */}
+                            <div className="text-center">
+                                <div className="inline-flex items-center px-4 py-2 bg-blue-50 text-blue-700 rounded-lg text-sm">
+                                    <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    请选择一个选项继续执行流程
+                                </div>
+                            </div>
+                        </div>
+                        
+                        {/* 路径历史侧边栏（可选） */}
+                        {userPath.length > 0 && (
+                            <div className="mt-6 bg-white rounded-lg shadow-md p-4">
+                                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                                    <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    执行路径
+                                </h3>
+                                <div className="space-y-2">
+                                    {userPath.map((item, index) => (
+                                        <div key={index} className="flex items-center text-xs text-gray-600">
+                                            <div className="w-4 h-4 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mr-2 text-xs font-medium">
+                                                {index + 1}
+                                            </div>
+                                            <span className="truncate">{item.stepTitle}</span>
+                                            <span className="ml-auto text-gray-400">→ {item.selectedText}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                );
+            };
+
+            // 结果展示组件
+            const ResultView = () => {
+                const [isEditingNote, setIsEditingNote] = useState(false);
+                const [noteText, setNoteText] = useState(executionNote);
+                const [charCount, setCharCount] = useState(0);
+
+                const handleNoteSave = () => {
+                    setExecutionNote(noteText);
+                    setIsEditingNote(false);
+                };
+
+                const handleNoteCancel = () => {
+                    setNoteText(executionNote);
+                    setIsEditingNote(false);
+                };
+
+                const handleNoteChange = (e) => {
+                    const text = e.target.value;
+                    setNoteText(text);
+                    setCharCount(text.length);
+                };
+
+                const maxChars = 500;
+
+                return (
+                    <div className="container mx-auto px-4 py-8 max-w-4xl print-container">
+                        <div className="bg-white rounded-lg shadow-md p-6">
+                            {/* 头部信息 */}
+                            <div className="mb-6">
+                                <h1 className="text-2xl font-bold text-gray-800 mb-2">{sopData.title}</h1>
+                                <div className="flex items-center text-sm text-gray-600 space-x-4">
+                                    <div className="flex items-center">
+                                        <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                        完成时间: {new Date().toLocaleString('zh-CN')}
+                                    </div>
+                                    <div className="flex items-center">
+                                        <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                        执行步骤: {userPath.length} 个
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            {/* 执行路径 */}
+                            <div className="mb-8">
+                                <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center">
+                                    <svg className="w-5 h-5 mr-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                                    </svg>
+                                    执行路径
+                                </h2>
+                                <div className="space-y-4">
+                                    {userPath.map((item, index) => (
+                                        <div key={index} className="timeline-item">
+                                            <div className="timeline-dot"></div>
+                                            <div className="bg-gray-50 p-4 rounded-lg">
+                                                <div className="font-medium text-gray-800 mb-1">{item.stepTitle}</div>
+                                                <div className="text-sm text-gray-600 mb-1">
+                                                    <span className="font-medium">选择:</span> {item.selectedText}
+                                                </div>
+                                                <div className="text-sm text-gray-500 mb-1">
+                                                    <span className="font-medium">结果:</span> {item.result}
+                                                </div>
+                                                <div className="text-xs text-gray-400">
+                                                    {item.timestamp}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                            
+                            {/* 执行备注 */}
+                            <div className="mb-8 no-print">
+                                <div className="flex items-center justify-between mb-4">
+                                    <h2 className="text-xl font-semibold text-gray-800 flex items-center">
+                                        <svg className="w-5 h-5 mr-2 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                        </svg>
+                                        执行备注
+                                    </h2>
+                                    {!isEditingNote && (
+                                        <button
+                                            onClick={() => setIsEditingNote(true)}
+                                            className="text-blue-500 hover:text-blue-600 text-sm font-medium"
+                                        >
+                                            {executionNote ? '编辑备注' : '添加备注'}
+                                        </button>
+                                    )}
+                                </div>
+                                
+                                {isEditingNote ? (
+                                    <div className="border border-blue-200 rounded-lg p-4 bg-blue-50">
+                                        <textarea
+                                            value={noteText}
+                                            onChange={handleNoteChange}
+                                            placeholder="请输入此次执行的备注信息，比如特殊情况、处理心得、改进建议等..."
+                                            className="w-full p-3 border border-gray-300 rounded-md resize-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                            rows={4}
+                                            maxLength={maxChars}
+                                        />
+                                        <div className="flex items-center justify-between mt-2">
+                                            <div className="text-sm text-gray-500">
+                                                {charCount}/{maxChars} 字符
+                                            </div>
+                                            <div className="space-x-2">
+                                                <button
+                                                    onClick={handleNoteCancel}
+                                                    className="px-3 py-1 text-sm text-gray-600 hover:text-gray-800"
+                                                >
+                                                    取消
+                                                </button>
+                                                <button
+                                                    onClick={handleNoteSave}
+                                                    className="px-3 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
+                                                >
+                                                    保存
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                                        {executionNote ? (
+                                            <div className="text-gray-700 whitespace-pre-wrap leading-relaxed">
+                                                {executionNote}
+                                            </div>
+                                        ) : (
+                                            <div className="text-gray-500 italic text-center py-4">
+                                                <svg className="w-8 h-8 mx-auto mb-2 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                                </svg>
+                                                暂无执行备注
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                            
+                            {/* 打印时显示备注 */}
+                            {executionNote && (
+                                <div className="mb-8 print-only">
+                                    <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center">
+                                        <svg className="w-5 h-5 mr-2 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                        </svg>
+                                        执行备注
+                                    </h2>
+                                    <div className="border-l-4 border-yellow-400 pl-4 bg-yellow-50 p-4">
+                                        <div className="text-gray-700 whitespace-pre-wrap leading-relaxed">
+                                            {executionNote}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                            
+                            {/* 结论 */}
+                            <div className="mb-6">
+                                <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center">
+                                    <svg className="w-5 h-5 mr-2 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    结论
+                                </h2>
+                                <div className="bg-blue-50 p-4 rounded-lg">
+                                    <p className="text-gray-800 whitespace-pre-line leading-relaxed">{sopData.conclusion}</p>
+                                </div>
+                            </div>
+                            
+                            {/* 祝福语 */}
+                            <div className="mb-8">
+                                <div className="bg-green-50 p-4 rounded-lg">
+                                    <p className="text-gray-800 whitespace-pre-line leading-relaxed">{sopData.blessing}</p>
+                                </div>
+                            </div>
+                            
+                            {/* 操作按钮 */}
+                            <div className="flex justify-center space-x-4 no-print">
+                                <button
+                                    onClick={handleReset}
+                                    className="flex items-center px-4 py-2 bg-gray-500 text-white rounded-md hover:bg-gray-600 transition-colors"
+                                >
+                                    <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                                    </svg>
+                                    返回首页
+                                </button>
+                                <button
+                                    onClick={() => window.print()}
+                                    className="flex items-center px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors"
+                                >
+                                    <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                                    </svg>
+                                    打印结果
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            // 获取当前应该显示的页面
+            const getCurrentPage = () => {
+                if (currentPage === 'sopList') {
+                    return <SopList />;
+                }
+                
+                if (currentPage === 'sop' && selectedSop) {
+                    if (viewMode === 'main') {
+                        return <SopMainView />;
+                    } else if (viewMode === 'navigation') {
+                        return <StepNavigator />;
+                    } else if (viewMode === 'result') {
+                        return <ResultView />;
+                    }
+                }
+                
+                return <SopList />;
+            };
+
+            return (
+                <div>
+                    {getCurrentPage()}
+                </div>
+            );
+        }
+
+        // 渲染应用
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>

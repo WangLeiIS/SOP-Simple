@@ -1,0 +1,88 @@
+# SOP 的标题
+title: "如何正确处理客户投诉"
+
+# SOP 的总体描述
+description: |
+  本SOP旨在规范客服人员处理客户投诉的流程，确保每位客户都能得到专业、一致、负责任的回应，提升客户满意度。
+
+# SOP 的具体步骤列表
+steps:
+  # 第一步
+  - id: step_1 # 步骤的唯一标识符，用于逻辑跳转
+    title: "接收并记录投诉" # 步骤的简短标题
+    description: | # 步骤的详细描述
+      耐心倾听客户诉求，并在系统中准确记录以下信息：
+      - 客户姓名及联系方式
+      - 投诉问题详情
+      - 发生时间
+      - 客户期望的解决方案
+    options: # 该步骤的选项/结果
+      - text: "已记录" # 选项显示的文本
+        result: "成功记录工单" # 选择该选项后的结果描述
+        next_step: step_2 # 选择该选项后，下一步要跳转的步骤ID
+
+  # 第二步
+  - id: step_2
+    title: "初步分析与分类"
+    description: "根据记录的信息，判断投诉的类型和紧急程度。"
+    options:
+      - text: "技术类问题"
+        result: "问题与产品功能或Bug相关"
+        next_step: step_technical # 跳转到专门的技术处理流程
+      - text: "服务类问题"
+        result: "问题与物流、客服态度等相关"
+        next_step: step_service
+      - text: "无效投诉"
+        result: "信息不全或无法判定"
+        next_step: step_invalid
+
+  # 一个具体分支步骤的例子 (技术类)
+  - id: step_technical
+    title: "处理技术问题"
+    description: "将工单分配给技术支持团队，并告知客户后续流程。"
+    options:
+      - text: "已分配"
+        result: "技术团队已接手"
+        next_step: step_follow_up # 跳转到公共的跟进步骤
+
+  # 另一个分支步骤的例子 (无效投诉)
+  - id: step_invalid
+    title: "处理无效投诉"
+    description: "尝试联系客户获取更多信息。"
+    options:
+      - text: "联系成功"
+        result: "获取到有效信息，重新分类"
+        next_step: step_2 # 跳回第二步重新分类
+      - text: "联系失败"
+        result: "经过多次尝试仍无法联系上客户"
+        next_step: step_archive # 跳转到归档步骤
+
+  # 后续步骤示例
+  - id: step_follow_up
+    title: "跟进并确认解决"
+    description: "在24小时内跟进处理进度，并向客户确认问题是否已解决。"
+    options:
+      - text: "是，已解决"
+        result: "客户对解决方案表示满意"
+        next_step: step_close # 跳转到关闭步骤
+      - text: "否，未解决"
+        result: "客户对解决方案不满意，需要升级"
+        next_step: step_escalate
+
+  # 结束步骤示例
+  - id: step_close
+    title: "关闭工单"
+    description: "在系统中将工单状态标记为'已解决'，并添加处理备注。"
+    options:
+      - text: "已完成"
+        result: "工单流程结束"
+        next_step: end # 这是一个特殊ID，表示流程终结
+
+# 当整个SOP流程执行完毕时显示的结束语
+conclusion: |
+  感谢您遵循本SOP完成客户投诉处理。
+  您的专业工作为维护公司声誉和客户关系做出了重要贡献。
+
+# 当用户提交最终结果后显示的祝福语
+blessing: |
+  祝您工作愉快！[笑脸]

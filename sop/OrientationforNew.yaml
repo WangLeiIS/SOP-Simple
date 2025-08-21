@@ -1,0 +1,96 @@
+title: "新员工第一天入职引导标准作业程序"
+description: |
+  本SOP旨在确保每一位新员工在入职第一天都能获得一致、周到且高效的入职体验。
+  引导人应按照本流程逐步操作，并根据新员工的实际情况选择相应分支。
+
+steps:
+  - id: step_1
+    title: "前期准备与欢迎"
+    description: |
+      1. 确保新员工的工位、电脑、门禁卡、账号等已准备就绪。
+      2. 在公司前台迎接新员工，并做简单的自我介绍。
+      3. 带领新员工到其工位。
+    options:
+      - text: "准备就绪，已接到新同事"
+        result: "完成初步迎接"
+        next_step: step_2
+
+  - id: step_2
+    title: "工作设备检查"
+    description: "协助新员工检查并登录电脑、公司邮箱、内部通讯工具等。确保所有基础软件已安装并可正常使用。"
+    options:
+      - text: "一切正常"
+        result: "IT设备与账号无问题"
+        next_step: step_3
+      - text: "遇到问题"
+        result: "电脑或账号存在异常"
+        next_step: step_it_support # 跳转到IT支持分支
+
+  - id: step_it_support
+    title: "联系IT支持"
+    description: "立即通过电话或工单系统联系IT支持部门，并陪同新员工直到问题解决。"
+    options:
+      - text: "问题已解决"
+        result: "IT问题已处理完毕"
+        next_step: step_3 # 跳回主流程
+
+  - id: step_3
+    title: "工作模式确认"
+    description: "与新员工确认其工作模式，这将决定后续流程的走向。"
+    options:
+      - text: "办公室办公"
+        result: "该员工为现场办公模式"
+        next_step: step_office_tour
+      - text: "远程办公"
+        result: "该员工为远程工作模式"
+        next_step: step_remote_setup
+
+  - id: step_office_tour
+    title: "办公室环境介绍"
+    description: |
+      带领新同事参观办公室，并介绍：
+      - 会议室、打印区、茶水间、休息区的位置
+      - 团队其他成员
+      - 紧急出口和消防设施的位置
+    options:
+      - text: "参观完成"
+        result: "新同事已熟悉办公环境"
+        next_step: step_4
+
+  - id: step_remote_setup
+    title: "远程工作支持"
+    description: |
+      1. 确认新员工的家用办公设备（网络、摄像头、耳机）符合要求。
+      2. 介绍远程协作工具（如VPN、Zoom、Slack）的使用方法。
+      3. 安排虚拟的团队见面会。
+    options:
+      - text: "远程支持完成"
+        result: "新同事已准备好远程工作"
+        next_step: step_4
+
+  - id: step_4
+    title: "公司文化与制度介绍"
+    description: |
+      发放《员工手册》，并简要介绍：
+      - 公司核心价值观
+      - 考勤、休假、报销等基本制度
+      - 本周的入职培训安排
+    options:
+      - text: "已介绍"
+        result: "已完成公司文化制度宣导"
+        next_step: step_5
+
+  - id: step_5
+    title: "安排午餐与结束上午引导"
+    description: "邀请新员工与团队共进午餐，并进行非正式交流。上午的引导工作至此告一段落。"
+    options:
+      - text: "已完成"
+        result: "上午引导流程结束"
+        next_step: end
+
+conclusion: |
+  恭喜！您已经成功完成了新员工第一天的上午引导流程。
+  请确保新同事下午准时参加入职培训。
+
+blessing: |
+  祝愿新同事在公司拥有一个美好的职业生涯开端！🎉
