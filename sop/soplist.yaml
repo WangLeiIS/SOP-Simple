@@ -24,14 +24,14 @@ sops:
     version: "1.0"
     author: "人力资源部"
     
-  - id: technical_support
-    title: "技术支持工单处理"
-    description: "标准化技术支持工单处理流程，确保技术问题得到及时有效的解决"
-    file: "technical_support.yaml"
-    category: "技术"
-    difficulty: "中级"
-    estimated_time: "30-45分钟"
-    tags: ["技术", "支持", "工单"]
+  - id: go_off_work
+    title: "下班SOP"
+    description: "包含下班的所有必备事项，防止出现负激励。"
+    file: "gooffwork.yaml"
+    category: "日常"
+    difficulty: "初级"
+    estimated_time: "5-10分钟"
+    tags: ["下班", "日常"]
     version: "1.0"
     author: "技术支持团队"
     

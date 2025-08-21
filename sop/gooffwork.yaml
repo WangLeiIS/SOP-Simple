@@ -1,0 +1,58 @@
+title: "下班SOP"
+description: |
+  这是一个下班SOP流程。
+  包含下班的所有必备事项，防止出现负激励。
+
+steps:
+  - id: step_1
+    title: "第一步：提交日报"
+    description: "进入企业微信提交日报"
+    options:
+      - text: "确认是否提交完成"
+        result: "提交完成"
+        next_step: step_2
+      - text: "填写未提交"
+        result: "负激励"
+        next_step: step_2
+      - text: "未填写"
+        result: "负激励"
+        next_step: step_2
+
+  - id: step_2
+    title: "第二步：打卡"
+    description: "通过企业微信或者工卡打卡"
+    options:
+      - text: "工卡打卡"
+        result: "打开成功"
+        next_step: step_3
+      - text: "企业微信打卡"
+        result: "打开成功"
+        next_step: step_3
+      - text: "未打卡"
+        result: "遗憾/(ㄒoㄒ)/~~"
+        next_step: step_3
+
+  - id: step_3
+    title: "第三步：锁屏或者关机"
+    description: "保证数据安全"
+    options:
+      - text: "锁屏"
+        result: "锁屏成功"
+        next_step: step_4
+      - text: "关机"
+        result: "关机后将无法远程"
+        next_step: step_4
+
+  - id: step_4
+    title: "第四步：携带必要物品"
+    description: "手机、钥匙、头盔"
+    options:
+      - text: "已检查完毕"
+        result: "手机、钥匙、头盔"
+        next_step: end
+
+conclusion: |
+  下班完成！辛苦了
+
+blessing: |
+  感谢您一天的工作！
