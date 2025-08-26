@@ -1,0 +1,50 @@
+title: "starting one thing"
+description: |
+  Starting one thing is mostly about making it tiny, specific, and obvious.
+
+steps:
+  - id: step_1
+    title: "Pick one clear thing"
+    description: "Say it in one sentence"
+    options:
+      - text: "OK"
+        result: "Starting"
+        next_step: step_2
+
+  - id: step_2
+    title: "Name your why"
+    description: "Write one short reason this matters to you"
+    options:
+      - text: "OK"
+        result: "This keeps motivation alive"
+        next_step: step_3
+
+  - id: step_3
+    title: "Remove friction/ add triggers"
+    description: "Prepare the environment so the action is easy"
+    options:
+      - text: "OK"
+        next_step: step_4
+
+  - id: step_4
+    title: "Commit for a short test period"
+    description: "Try a 5-or 7-day experiment instead of forever"
+    options:
+      - text: "OK"
+        result: "This reduces pressure and builds momentum"
+        next_step: step_5
+
+  - id: step_5
+    title: "Track and celebrate tiny wins"
+    description: "Mark each day you do it and celebrate"
+    options:
+      - text: "small reward"
+        next_step: end
+      - text: "mental note"
+        next_step: end
+
+conclusion: |
+  下班完成！辛苦了
+
+blessing: |
+  愿你

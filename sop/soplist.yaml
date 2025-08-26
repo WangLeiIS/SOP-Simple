@@ -12,7 +12,18 @@ sops:
     tags: ["投诉", "客服", "客户关系"]
     version: "1.0"
     author: "客服团队"
-    
+
+  - id: starting_one_thing
+    title: "starting one thing"
+    description: "Starting one thing is mostly about making it tiny, specific, and obvious."
+    file: "startonething.yaml"
+    category: "日常"
+    difficulty: "初级"
+    estimated_time: "5-10分钟"
+    tags: ["日常"]
+    version: "1.0"
+    author: "技术支持团队"
+  
   - id: orientation
     title: "新员工入职引导"
     description: "确保新员工在入职第一天获得一致、周到且高效的入职体验，帮助新同事快速融入团队"
